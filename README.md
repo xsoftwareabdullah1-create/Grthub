@@ -11,12 +11,16 @@ Grthub is an open-source Git hosting and developer collaboration platform.
 - Public and private repository metadata
 - Repository README creation and text-file storage
 - Public repository discovery and repository/file read APIs
+- Bare Git repository initialization with an initial README commit
+- Native Git smart-HTTP public clone/fetch via `git clone`
 
-This is not yet a complete GitHub replacement. Native Git smart-HTTP clone/push/pull, commits and branches, issues, pull requests, code review, email verification, password reset, and production hardening are planned follow-up milestones.
+This is not yet a complete GitHub replacement. Git clone/fetch is implemented for public repositories. Push is intentionally disabled in this milestone; private Git access, authenticated push, branch management UI, issues, pull requests, code review, email verification, password reset, and production hardening remain future milestones.
 
 ## Stack
 
 - Node.js 20+
+- Git CLI (including `git http-backend`)
+- Persistent writable disk for bare repositories (`GRTHUB_DATA_DIR`)
 - Express
 - PostgreSQL
 - HTML, CSS and browser JavaScript
@@ -38,7 +42,7 @@ Open http://localhost:3000.
 
 ## Deployment
 
-Deploy the Node.js application to a Node-compatible host and attach a managed PostgreSQL database. GitHub stores the source code; GitHub Pages alone cannot host the server-side API or database. Set `NODE_ENV=production`, `DATABASE_URL`, and `SESSION_SECRET` in the hosting provider's secret environment settings. Enable HTTPS.
+Deploy the Node.js application to a Node-compatible host and attach a managed PostgreSQL database. GitHub stores the source code; GitHub Pages alone cannot host the server-side API or database. Set `NODE_ENV=production`, `DATABASE_URL`, and `SESSION_SECRET` in the hosting provider's secret environment settings. The host must include the Git CLI and provide persistent storage; set `GRTHUB_DATA_DIR` to a persistent writable directory. Enable HTTPS.
 
 ## Security notes
 
@@ -47,7 +51,7 @@ Deploy the Node.js application to a Node-compatible host and attach a managed Po
 - Set a unique random session secret in production.
 - Configure HTTPS and database TLS at the hosting provider.
 - Add CSRF protection, email verification, password reset, audit logging, and security review before opening public registration to production traffic.
-- Repository text storage in this first version is not a Git object database and does not implement Git clone/push/pull.
+- Git repositories are stored as bare Git object databases on local persistent disk. This version exposes public clone/fetch only; push and private Git transport are not enabled.
 
 ## License
 
