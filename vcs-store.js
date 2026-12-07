@@ -33,6 +33,7 @@ async function writeRef(base, branch, commit) {
   const refs = path.join(base, "refs");
   await fs.mkdir(refs, { recursive: true });
   const target = path.join(refs, branch + ".json");
+  await fs.mkdir(path.dirname(target), { recursive: true });
   const temp = target + "." + crypto.randomBytes(6).toString("hex") + ".tmp";
   await fs.writeFile(temp, JSON.stringify({ commit }), { mode: 0o600 });
   await fs.rename(temp, target);
