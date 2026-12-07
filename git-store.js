@@ -20,6 +20,7 @@ async function createBareRepository(id, name, description) {
   await fs.mkdir(ROOT, { recursive: true });
   const bareDir = repositoryPath(id);
   await git(["init", "--bare", "--initial-branch=main", bareDir]);
+  await git(["--git-dir", bareDir, "config", "http.receivepack", "false"]);
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "grthub-seed-"));
   try {
     await git(["init", "--initial-branch=main"], { cwd: workDir });
