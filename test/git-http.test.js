@@ -4,23 +4,25 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
-const { execFileSync } = require("node:child_process");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 
 test("Git smart HTTP supports real HTTP clone, branch push and pull", { timeout: 90000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "grthub-http-test-"));
   process.env.GRTHUB_DATA_DIR = root;
-  process.env.GRTHUB_DEBUG_GIT = "1";
+
   const { createBareRepository, handleGitHttp } = require("../git-store");
   const bare = await createBareRepository(77, "http-engine", "HTTP Git test");
   const server = http.createServer((req, res) => {
-    console.log("Git HTTP incoming", req.method, req.url, req.headers["content-type"], req.headers["content-length"], req.headers["transfer-encoding"]);
+
     const match = req.url.match(/^\/git\/77\.git\/(.+?)(?:\?.*)?$/);
     if (!match) return res.writeHead(404).end();
     const suffix = match[1].split("?")[0];
     const authenticated = suffix === "git-receive-pack" || (suffix === "info/refs" && req.url.includes("service=git-receive-pack"));
     handleGitHttp(req, res, 77, suffix, authenticated ? { id: 1 } : null);
   });
-  const run = (cwd, args) => execFileSync("git", args, { cwd, encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] });
+  const run = (cwd, args) => execFileAsync("git", args, { cwd, encoding: "utf8", timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
   let cloneA, cloneB;
   try {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -30,21 +32,21 @@ test("Git smart HTTP supports real HTTP clone, branch push and pull", { timeout:
     assert.equal(discovery.status, 200);
     cloneA = path.join(root, "clone-a");
     cloneB = path.join(root, "clone-b");
-    execFileSync("git", ["clone", url, cloneA], { stdio: "pipe", timeout: 15000 });
+    await execFileAsync("git", ["clone", url, cloneA], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
     await fs.writeFile(path.join(cloneA, "web.txt"), "from clone A\n");
-    run(cloneA, ["add", "web.txt"]);
-    run(cloneA, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "HTTP commit"]);
-    run(cloneA, ["switch", "-c", "web-feature"]);
-    run(cloneA, ["push", "-u", "origin", "web-feature"]);
-    execFileSync("git", ["clone", url, cloneB], { stdio: "pipe", timeout: 15000 });
-    run(cloneB, ["fetch", "origin"]);
-    run(cloneB, ["switch", "-c", "web-feature", "--track", "origin/web-feature"]);
+    await run(cloneA, ["add", "web.txt"]);
+    await run(cloneA, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "HTTP commit"]);
+    await run(cloneA, ["switch", "-c", "web-feature"]);
+    await run(cloneA, ["push", "-u", "origin", "web-feature"]);
+    await execFileAsync("git", ["clone", url, cloneB], { timeout: 15000, maxBuffer: 2 * 1024 * 1024 });
+    await run(cloneB, ["fetch", "origin"]);
+    await run(cloneB, ["switch", "-c", "web-feature", "--track", "origin/web-feature"]);
     assert.equal(await fs.readFile(path.join(cloneB, "web.txt"), "utf8"), "from clone A\n");
     await fs.writeFile(path.join(cloneB, "web.txt"), "updated from clone B\n");
-    run(cloneB, ["add", "web.txt"]);
-    run(cloneB, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Second HTTP commit"]);
-    run(cloneB, ["push"]);
-    run(cloneA, ["pull"]);
+    await run(cloneB, ["add", "web.txt"]);
+    await run(cloneB, ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "Second HTTP commit"]);
+    await run(cloneB, ["push"]);
+    await run(cloneA, ["pull"]);
     assert.equal(await fs.readFile(path.join(cloneA, "web.txt"), "utf8"), "updated from clone B\n");
     assert.ok((await fs.stat(bare)).isDirectory());
   } finally {
