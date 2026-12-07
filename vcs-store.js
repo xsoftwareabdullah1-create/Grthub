@@ -106,12 +106,21 @@ async function pushSnapshot(id, branch, files, parent, message, author) {
   return { branch, head: commit, parent: current };
 }
 async function listBranches(id) {
-  const base = repoPath(id);
-  let names = [];
-  try { names = await fs.readdir(path.join(base, "refs")); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  const base = repoPath(id), refsRoot = path.join(base, "refs"), files = [];
+  async function walk(dir, prefix = "") {
+    let entries = [];
+    try { entries = await fs.readdir(dir, { withFileTypes: true }); }
+    catch (e) { if (e.code === "ENOENT") return; throw e; }
+    for (const entry of entries) {
+      const relative = prefix ? prefix + "/" + entry.name : entry.name;
+      if (entry.isDirectory()) await walk(path.join(dir, entry.name), relative);
+      else if (entry.isFile() && entry.name.endsWith(".json")) files.push(relative.slice(0, -5));
+    }
+  }
+  await walk(refsRoot);
   const result = [];
-  for (const name of names.filter(n => n.endsWith(".json"))) {
-    const branch = name.slice(0, -5), head = await readRef(base, branch);
+  for (const branch of files) {
+    const head = await readRef(base, branch);
     if (head) result.push({ name: branch, commit: head, current: branch === "main" });
   }
   return result.sort((a,b) => a.name.localeCompare(b.name));
