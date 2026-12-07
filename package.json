@@ -4,8 +4,14 @@
   "private": true,
   "description": "Open-source Git hosting and developer collaboration platform",
   "main": "server.js",
-  "scripts": { "start": "node server.js", "dev": "node --watch server.js", "check": "node --check server.js && node --check public/app.js" },
-  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check git-store.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "connect-pg-simple": "^10.0.0",
