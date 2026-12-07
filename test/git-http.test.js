@@ -23,6 +23,9 @@ test("Git smart HTTP supports real HTTP clone, branch push and pull", { timeout:
   try {
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const url = "http://127.0.0.1:" + server.address().port + "/git/77.git";
+    const discovery = await fetch(url + "/info/refs?service=git-upload-pack", { signal: AbortSignal.timeout(5000) });
+    console.log("Git discovery status:", discovery.status, "content-type:", discovery.headers.get("content-type"));
+    assert.equal(discovery.status, 200);
     cloneA = path.join(root, "clone-a");
     cloneB = path.join(root, "clone-b");
     execFileSync("git", ["clone", url, cloneA], { stdio: "pipe", timeout: 15000 });
