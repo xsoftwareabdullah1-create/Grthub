@@ -14,6 +14,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process
 const PORT = Number(process.env.PORT || 3000);
 
 app.disable("x-powered-by");
+app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));
@@ -24,6 +25,7 @@ app.use(session({
   cookie: { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 1000 * 60 * 60 * 24 * 7 }
 }));
 app.use("/api", rateLimit({ windowMs: 15 * 60 * 1000, limit: 180, standardHeaders: "draft-7", legacyHeaders: false }));
+app.use("/git", rateLimit({ windowMs: 15 * 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
 
 async function initDb() {
   await pool.query(`
@@ -168,6 +170,7 @@ app.all("/git/:owner/:name.git/*", async (req, res, next) => {
     const needsAuth = repo.visibility === "private" || service === "git-receive-pack" || receive;
     let gitUser = null;
     if (needsAuth) {
+      if (!req.secure && !["localhost", "127.0.0.1", "::1"].includes(req.hostname)) return res.status(400).send("HTTPS is required for authenticated Git operations");
       gitUser = await authenticateGitRequest(req);
       if (!gitUser) {
         res.set("WWW-Authenticate", 'Basic realm="Grthub Git"');
