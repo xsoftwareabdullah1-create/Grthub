@@ -7,6 +7,7 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const path = require("path");
+const { createBareRepository, handleGitHttp } = require("./git-store");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined });
@@ -94,8 +95,14 @@ app.post("/api/repositories", auth, async (req, res) => {
   if (!repoNameOk(name)) return res.status(400).json({ error: "Repository name can contain letters, numbers, dots, underscores and hyphens." });
   try {
     const { rows } = await pool.query("INSERT INTO repositories(owner_id,name,description,visibility) VALUES($1,$2,$3,$4) RETURNING *", [req.session.userId,name,description,visibility]);
-    await pool.query("INSERT INTO repo_files(repository_id,file_path,content) VALUES($1,'README.md',$2)", [rows[0].id, `# ${name}\n\n${description}\n`]);
-    res.status(201).json({ repository: rows[0] });
+    try {
+      await createBareRepository(rows[0].id, name, description);
+      await pool.query("INSERT INTO repo_files(repository_id,file_path,content) VALUES($1,'README.md',$2)", [rows[0].id, `# ${name}\n\n${description}\n`]);
+    } catch (storageError) {
+      await pool.query("DELETE FROM repositories WHERE id=$1", [rows[0].id]);
+      throw storageError;
+    }
+    res.status(201).json({ repository: rows[0], clone_url: "/git/" + req.session.username + "/" + name + ".git" });
   } catch(e) {
     if (e.code === "23505") return res.status(409).json({ error: "You already have a repository with that name." });
     throw e;
@@ -127,6 +134,22 @@ app.put("/api/repositories/:id/files", auth, async (req,res) => {
   res.json({ ok: true, path: filePath });
 });
 
+// Native Git smart-HTTP: public clone/fetch only. Push is deliberately disabled.
+app.all("/git/:owner/:name.git/*", async (req, res, next) => {
+  try {
+    const { rows } = await pool.query(
+      "SELECT r.id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)",
+      [req.params.owner, req.params.name]
+    );
+    const repo = rows[0];
+    if (!repo || repo.visibility !== "public") return res.status(404).send("Repository not found");
+    const suffix = String(req.params[0] || "");
+    const discovery = req.method === "GET" && suffix === "info/refs" && req.query.service === "git-upload-pack";
+    const upload = req.method === "POST" && suffix === "git-upload-pack" && req.headers["content-type"] === "application/x-git-upload-pack-request";
+    if (!discovery && !upload) return res.status(404).send("Git operation not available");
+    handleGitHttp(req, res, repo.id, suffix);
+  } catch (error) { next(error); }
+});
 app.use(express.static(path.join(__dirname, "public")));
 app.get("*", (req,res) => res.sendFile(path.join(__dirname,"public","index.html")));
 app.use((err,req,res,next) => { console.error(err); res.status(500).json({ error: "Internal server error" }); });
