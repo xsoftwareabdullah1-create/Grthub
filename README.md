@@ -152,4 +152,4 @@ grthub branch create feature/example
 grthub logout
 ```
 
-A clone records its remote, branch, and last known commit in `.grthub/state.json`. Pull updates the working directory from the selected branch. Push sends the full text-file snapshot and uses the recorded parent commit; a stale parent is rejected with HTTP 409 rather than silently overwriting a newer commit. The initial client supports UTF-8 text files up to 1 MB each and 5000 files per snapshot. Binary file support, branch checkout/switching, merge/conflict UI, and a desktop/mobile client remain future milestones.
+A clone records its remote, branch, and last known commit in `.grthub/state.json`. Pull updates the working directory from the selected branch. Push sends the full text-file snapshot and uses the recorded parent commit; a stale parent is rejected with HTTP 409 rather than silently overwriting a newer commit. The initial client supports UTF-8 text files up to 1 MB each and 5000 files per snapshot. Binary file support, merge/conflict UI, binary-safe file transfer, and a desktop/mobile client remain future milestones.
