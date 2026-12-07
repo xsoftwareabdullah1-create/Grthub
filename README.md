@@ -1,0 +1,54 @@
+# Grthub
+
+Grthub is an open-source Git hosting and developer collaboration platform.
+
+## Current status
+
+**Early development — v0.1.0.** This repository contains the first application slice:
+- Responsive landing page with light/dark theme
+- Account registration and login using hashed passwords
+- PostgreSQL-backed user sessions
+- Public and private repository metadata
+- Repository README creation and text-file storage
+- Public repository discovery and repository/file read APIs
+
+This is not yet a complete GitHub replacement. Native Git smart-HTTP clone/push/pull, commits and branches, issues, pull requests, code review, email verification, password reset, and production hardening are planned follow-up milestones.
+
+## Stack
+
+- Node.js 20+
+- Express
+- PostgreSQL
+- HTML, CSS and browser JavaScript
+
+## Run locally
+
+1. Install Node.js 20+ and PostgreSQL.
+2. Create a database named `grthub`.
+3. Copy `.env.example` to `.env` and set `DATABASE_URL` and a long random `SESSION_SECRET`.
+4. Install and start:
+
+```sh
+npm install
+npm run check
+npm start
+```
+
+Open http://localhost:3000.
+
+## Deployment
+
+Deploy the Node.js application to a Node-compatible host and attach a managed PostgreSQL database. GitHub stores the source code; GitHub Pages alone cannot host the server-side API or database. Set `NODE_ENV=production`, `DATABASE_URL`, and `SESSION_SECRET` in the hosting provider's secret environment settings. Enable HTTPS.
+
+## Security notes
+
+- Passwords are hashed with bcrypt.
+- Sessions are stored in PostgreSQL and use HTTP-only, SameSite cookies.
+- Set a unique random session secret in production.
+- Configure HTTPS and database TLS at the hosting provider.
+- Add CSRF protection, email verification, password reset, audit logging, and security review before opening public registration to production traffic.
+- Repository text storage in this first version is not a Git object database and does not implement Git clone/push/pull.
+
+## License
+
+Not selected yet.
