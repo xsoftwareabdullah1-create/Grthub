@@ -89,7 +89,7 @@ async function saveState(file, state) {
 }
 function safeTarget(root, relative) {
   if (typeof relative !== 'string' || !relative || relative.startsWith('/') || relative.includes('\\') ||
-      relative.split('/').some(part => !part || part === '.' || part === '..')) {
+      relative.split('/').some(part => !part || part === '.' || part === '..') || ['.grthub', '.git'].includes(relative.split('/')[0])) {
     throw new Error('Server returned an unsafe file path.');
   }
   const target = path.resolve(root, relative);
