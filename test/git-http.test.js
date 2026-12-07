@@ -9,9 +9,11 @@ const { execFileSync } = require("node:child_process");
 test("Git smart HTTP supports real HTTP clone, branch push and pull", { timeout: 90000 }, async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "grthub-http-test-"));
   process.env.GRTHUB_DATA_DIR = root;
+  process.env.GRTHUB_DEBUG_GIT = "1";
   const { createBareRepository, handleGitHttp } = require("../git-store");
   const bare = await createBareRepository(77, "http-engine", "HTTP Git test");
   const server = http.createServer((req, res) => {
+    console.log("Git HTTP incoming", req.method, req.url, req.headers["content-type"], req.headers["content-length"], req.headers["transfer-encoding"]);
     const match = req.url.match(/^\/git\/77\.git\/(.+?)(?:\?.*)?$/);
     if (!match) return res.writeHead(404).end();
     const suffix = match[1].split("?")[0];
