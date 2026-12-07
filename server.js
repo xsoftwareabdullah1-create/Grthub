@@ -7,7 +7,7 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const path = require("path");
-const { createBareRepository, handleGitHttp } = require("./git-store");
+const { createBareRepository, listBranches, listCommits, handleGitHttp } = require("./git-store");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined });
@@ -136,20 +136,65 @@ app.put("/api/repositories/:id/files", auth, async (req,res) => {
   res.json({ ok: true, path: filePath });
 });
 
-// Native Git smart-HTTP: public clone/fetch only. Push is deliberately disabled.
+async function authenticateGitRequest(req) {
+  const header = String(req.headers.authorization || "");
+  if (!header.startsWith("Basic ")) return null;
+  let decoded;
+  try { decoded = Buffer.from(header.slice(6), "base64").toString("utf8"); } catch { return null; }
+  const separator = decoded.indexOf(":");
+  if (separator < 1) return null;
+  const username = decoded.slice(0, separator);
+  const password = decoded.slice(separator + 1);
+  const { rows } = await pool.query("SELECT id,username,password_hash FROM users WHERE LOWER(username)=LOWER($1) OR email=LOWER($1)", [username]);
+  if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) return null;
+  return rows[0];
+}
+
+// Native Git smart-HTTP. Anonymous public clone/fetch; owner-authenticated push and private access.
 app.all("/git/:owner/:name.git/*", async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      "SELECT r.id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)",
+      "SELECT r.id,r.owner_id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)",
       [req.params.owner, req.params.name]
     );
     const repo = rows[0];
-    if (!repo || repo.visibility !== "public") return res.status(404).send("Repository not found");
+    if (!repo) return res.status(404).send("Repository not found");
     const suffix = String(req.params[0] || "");
-    const discovery = req.method === "GET" && suffix === "info/refs" && req.query.service === "git-upload-pack";
+    const service = String(req.query.service || "");
+    const discovery = req.method === "GET" && suffix === "info/refs" && ["git-upload-pack","git-receive-pack"].includes(service);
     const upload = req.method === "POST" && suffix === "git-upload-pack" && req.headers["content-type"] === "application/x-git-upload-pack-request";
-    if (!discovery && !upload) return res.status(404).send("Git operation not available");
-    handleGitHttp(req, res, repo.id, suffix);
+    const receive = req.method === "POST" && suffix === "git-receive-pack" && req.headers["content-type"] === "application/x-git-receive-pack-request";
+    if (!discovery && !upload && !receive) return res.status(404).send("Git operation not available");
+    const needsAuth = repo.visibility === "private" || service === "git-receive-pack" || receive;
+    let gitUser = null;
+    if (needsAuth) {
+      gitUser = await authenticateGitRequest(req);
+      if (!gitUser) {
+        res.set("WWW-Authenticate", 'Basic realm="Grthub Git"');
+        return res.status(401).send("Git authentication required");
+      }
+    }
+    if (gitUser && String(gitUser.id) !== String(repo.owner_id)) return res.status(403).send("Only the repository owner can push or access private Git data");
+    if (repo.visibility !== "public" && !gitUser) return res.status(404).send("Repository not found");
+    if ((service === "git-receive-pack" || receive) && (!gitUser || String(gitUser.id) !== String(repo.owner_id))) return res.status(403).send("Push permission denied");
+    handleGitHttp(req, res, repo.id, suffix, gitUser);
+  } catch (error) { next(error); }
+});
+
+app.get("/api/repositories/:owner/:name/branches", async (req, res, next) => {
+  try {
+    const { rows } = await pool.query("SELECT r.id,r.owner_id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)", [req.params.owner,req.params.name]);
+    const repo = rows[0];
+    if (!repo || (repo.visibility === "private" && String(repo.owner_id) !== String(req.session.userId))) return res.status(404).json({ error: "Repository not found." });
+    res.json({ branches: await listBranches(repo.id) });
+  } catch (error) { next(error); }
+});
+app.get("/api/repositories/:owner/:name/commits", async (req, res, next) => {
+  try {
+    const { rows } = await pool.query("SELECT r.id,r.owner_id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)", [req.params.owner,req.params.name]);
+    const repo = rows[0];
+    if (!repo || (repo.visibility === "private" && String(repo.owner_id) !== String(req.session.userId))) return res.status(404).json({ error: "Repository not found." });
+    res.json({ commits: await listCommits(repo.id, String(req.query.branch || "main"), req.query.limit) });
   } catch (error) { next(error); }
 });
 app.use(express.static(path.join(__dirname, "public")));
