@@ -67,6 +67,7 @@ app.post("/api/register", async (req, res) => {
     const hash = await bcrypt.hash(password, 12);
     const { rows } = await pool.query("INSERT INTO users(username,email,password_hash,display_name) VALUES($1,$2,$3,$1) RETURNING id,username,email,display_name,bio,created_at", [username,email,hash]);
     req.session.userId = rows[0].id;
+    req.session.username = rows[0].username;
     res.status(201).json({ user: rows[0] });
   } catch (e) {
     if (e.code === "23505") return res.status(409).json({ error: "Username or email is already registered." });
@@ -78,6 +79,7 @@ app.post("/api/login", async (req, res) => {
   const { rows } = await pool.query("SELECT * FROM users WHERE LOWER(username)=LOWER($1) OR email=LOWER($1)", [login]);
   if (!rows[0] || !(await bcrypt.compare(String(req.body.password || ""), rows[0].password_hash))) return res.status(401).json({ error: "Incorrect username/email or password." });
   req.session.userId = rows[0].id;
+  req.session.username = rows[0].username;
   res.json({ user: { id: rows[0].id, username: rows[0].username, email: rows[0].email, display_name: rows[0].display_name, bio: rows[0].bio } });
 });
 app.post("/api/logout", (req, res) => req.session.destroy(() => res.json({ ok: true })));
