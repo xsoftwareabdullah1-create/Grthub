@@ -1,92 +1,107 @@
 # Grthub
 
-Grthub is an open-source Git hosting and developer collaboration platform.
+Grthub is an independent code-hosting platform with its own version-control storage and transfer API.
 
 ## Current status
 
-**Early development — v0.1.0.** This repository contains the first application slice:
+**Early development — v0.2.0.** The project now includes:
 - Responsive landing page with light/dark theme
-- Account registration and login using hashed passwords
-- PostgreSQL-backed user sessions
+- Account registration and login with bcrypt password hashing
+- PostgreSQL-backed sessions
 - Public and private repository metadata
-- Repository README creation and text-file storage
-- Public repository discovery and repository/file read APIs
-- Bare Git repository initialization with an initial README commit
-- Native Git smart-HTTP clone, fetch, push and pull
-- Owner-authenticated Git write access and private repository transport
-- Git branch and commit history APIs
+- A Grthub-native content-addressed object store using SHA-256
+- Native Grthub commits, file trees, branches and snapshots
+- Session-authenticated owner-only push
+- Public snapshot pull; private snapshot pull requires the owner to sign in
+- Optimistic concurrency checks that reject stale pushes with HTTP 409
+- Branch and commit-history read APIs
 
-This is an early Git hosting platform, not yet a complete GitHub replacement. The Git transport supports public anonymous clone/fetch and owner-authenticated push and private clone/fetch over HTTPS. Branches and commits are stored in the Git object database and can be managed with standard Git commands; read APIs expose branch names and recent commit history. Issues, pull requests, code review, deploy keys, personal access tokens, email verification, password reset, and production hardening remain future milestones.
+## Independence: important distinction
+
+The application runtime does **not** call Git, run \`git http-backend\`, or use GitHub APIs to store or transfer project history. Grthub stores its own blobs, trees, commits and branch references under \`GRTHUB_DATA_DIR/vcs\`.
+
+Grthub uses its own JSON snapshot protocol. It is **not Git-wire-compatible**: standard \`git clone\`, \`git push\`, and \`git pull\` commands do not work with this protocol. A dedicated Grthub CLI/client and browser repository editor are planned next. The source code for this project is currently hosted in a GitHub repository, but the running Grthub product does not depend on GitHub as its hosting engine.
+
+## Native VCS API
+
+Pull a branch snapshot:
+
+\`\`\`http
+GET /api/vcs/:owner/:name/snapshot?branch=main
+\`\`\`
+
+Push a new snapshot (requires a signed-in owner session):
+
+\`\`\`http
+POST /api/vcs/:owner/:name/push
+Content-Type: application/json
+\`\`\`
+
+Example request body:
+
+\`\`\`json
+{
+  "branch": "main",
+  "parent": "previous-commit-sha256-or-null",
+  "message": "Add application source",
+  "files": [
+    { "path": "README.md", "content": "# My project" },
+    { "path": "src/main.js", "content": "console.log('hello');" }
+  ]
+}
+\`\`\`
+
+The server returns the new commit ID. If the branch head no longer matches \`parent\`, Grthub returns HTTP 409 and the client must pull and reconcile before retrying. Pushes are limited to 5000 files and 1 MB per file; the HTTP JSON request limit is 12 MB.
+
+Branch listing:
+
+\`\`\`http
+GET /api/repositories/:owner/:name/branches
+\`\`\`
+
+Commit history:
+
+\`\`\`http
+GET /api/repositories/:owner/:name/commits?branch=main&limit=50
+\`\`\`
+
+Public snapshots can be pulled without signing in. Private snapshots are hidden from everyone except the owner. Push always requires an authenticated owner session. The first version does not yet support team collaborators, merge requests, conflict-resolution UI, binary-large-file optimization, or a dedicated CLI.
 
 ## Stack
 
 - Node.js 20+
-- Git CLI (including `git http-backend`)
-- Persistent writable disk for bare repositories (`GRTHUB_DATA_DIR`)
 - Express
 - PostgreSQL
+- SHA-256 content-addressed file storage
 - HTML, CSS and browser JavaScript
 
 ## Run locally
 
 1. Install Node.js 20+ and PostgreSQL.
-2. Create a database named `grthub`.
-3. Copy `.env.example` to `.env` and set `DATABASE_URL` and a long random `SESSION_SECRET`.
+2. Create a database named \`grthub\`.
+3. Copy \`.env.example\` to \`.env\` and set \`DATABASE_URL\` and a long random \`SESSION_SECRET\`.
 4. Install and start:
 
-```sh
+\`\`\`sh
 npm install
 npm run check
 npm start
-```
+\`\`\`
 
 Open http://localhost:3000.
 
-
-## Using Git
-
-For a public repository, clone without signing in:
-
-```sh
-git clone https://YOUR-GRTHUB-HOST/git/USERNAME/REPOSITORY.git
-cd REPOSITORY
-```
-
-Make changes, commit, and push:
-
-```sh
-git add .
-git -c user.name="Your Name" -c user.email="you@example.com" commit -m "Describe the change"
-git push -u origin main
-```
-
-Create and publish a branch:
-
-```sh
-git switch -c feature/my-change
-git push -u origin feature/my-change
-```
-
-Get updates:
-
-```sh
-git pull
-```
-
-Git clients prompt for HTTP Basic credentials when pushing or accessing a private repository. Use your Grthub username and account password only over HTTPS, and use a unique password that you do not reuse on other services. Private repositories are restricted to their owner in this first implementation. Public repositories can be cloned anonymously.
-
 ## Deployment
 
-Deploy the Node.js application to a Node-compatible host and attach a managed PostgreSQL database. GitHub stores the source code; GitHub Pages alone cannot host the server-side API or database. Set `NODE_ENV=production`, `DATABASE_URL`, and `SESSION_SECRET` in the hosting provider's secret environment settings. The host must include the Git CLI and provide persistent storage; set `GRTHUB_DATA_DIR` to a persistent writable directory. Enable HTTPS.
+Deploy the Node.js application to a Node-compatible host and attach a PostgreSQL database. The host must provide persistent writable storage; set \`GRTHUB_DATA_DIR\` to that directory. Set \`NODE_ENV=production\`, \`DATABASE_URL\`, and \`SESSION_SECRET\` in the host's secret environment settings. Enable HTTPS.
 
 ## Security notes
 
 - Passwords are hashed with bcrypt.
 - Sessions are stored in PostgreSQL and use HTTP-only, SameSite cookies.
-- Set a unique random session secret in production.
-- Configure HTTPS and database TLS at the hosting provider.
-- Add CSRF protection, email verification, password reset, audit logging, and security review before opening public registration to production traffic.
-- Git repositories are stored as bare Git object databases on persistent local disk. The HTTP Git transport is protected by repository visibility checks and owner authentication for write operations. HTTPS is required for credentials in production. Use a persistent disk and back it up; ephemeral host storage will lose repositories on restart or redeploy.
+- Authenticated writes are protected by the login session and repository-owner check.
+- Use HTTPS in production and set a unique random session secret.
+- Add CSRF protection, email verification, password reset, audit logging, backup/restore tests, and an independent security review before opening public registration to production traffic.
+- Repository objects are stored on persistent disk. Back up the VCS data directory; ephemeral host storage will lose repository history after redeploys.
 
 ## License
 
