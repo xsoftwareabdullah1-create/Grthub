@@ -136,4 +136,17 @@ async function listCommits(id, branch = "main", limit = 50) {
   }
   return result;
 }
-module.exports = { createRepository, getSnapshot, pushSnapshot, listBranches, listCommits };
+async function createBranch(id, name, from = "main") {
+  if (!safeBranch(name)) throw new Error("Invalid branch name");
+  const base = repoPath(id);
+  if (await readRef(base, name)) {
+    const error = new Error("Branch already exists");
+    error.code = "BRANCH_EXISTS";
+    throw error;
+  }
+  const commit = await readRef(base, from);
+  if (!commit) throw new Error("Source branch not found");
+  await writeRef(base, name, commit);
+  return { name, commit };
+}
+module.exports = { createRepository, getSnapshot, pushSnapshot, listBranches, listCommits, createBranch };

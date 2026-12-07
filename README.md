@@ -117,3 +117,39 @@ GitHub Pages does not host Node.js, PostgreSQL, or the VCS object store. A Pages
 ## License
 
 Not selected yet.
+
+## Native Grthub CLI (first client milestone)
+
+The repository now includes a standalone Grthub client at `bin/grthub.js`. It speaks only the Grthub JSON snapshot API; it does not invoke Git, GitHub, or a Git-compatible server.
+
+Install dependencies, then run it directly:
+
+```sh
+npm install
+node bin/grthub.js help
+```
+
+You can also install the package globally from a local checkout with `npm link`, which exposes the `grthub` command.
+
+Sign in to your Grthub server (the password prompt is hidden in an interactive terminal):
+
+```sh
+grthub login https://your-grthub-server.example your-username
+```
+
+The client stores the session cookie in `~/.grthub/config.json` with owner-only file permissions. Keep that file private and use HTTPS.
+
+Native client workflow:
+
+```sh
+grthub clone owner/repository
+cd repository
+grthub status
+grthub pull
+grthub push -m "Describe this change"
+grthub branch list
+grthub branch create feature/example
+grthub logout
+```
+
+A clone records its remote, branch, and last known commit in `.grthub/state.json`. Pull updates the working directory from the selected branch. Push sends the full text-file snapshot and uses the recorded parent commit; a stale parent is rejected with HTTP 409 rather than silently overwriting a newer commit. The initial client supports UTF-8 text files up to 1 MB each and 5000 files per snapshot. Binary file support, branch checkout/switching, merge/conflict UI, and a desktop/mobile client remain future milestones.

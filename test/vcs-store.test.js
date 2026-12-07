@@ -10,6 +10,9 @@ test("native Grthub VCS creates commits, snapshots, branches and rejects stale p
   const vcs = require("../vcs-store");
   try {
     const initial = await vcs.createRepository(19, "demo", "Native engine");
+    const createdBranch = await vcs.createBranch(19, "feature/first", "main");
+    assert.equal(createdBranch.commit, initial);
+    await assert.rejects(vcs.createBranch(19, "feature/first", "main"), error => error.code === "BRANCH_EXISTS");
     const first = await vcs.getSnapshot(19, "main");
     assert.equal(first.head, initial);
     assert.match(first.files.find(f => f.path === "README.md").content, /# demo/);
@@ -28,7 +31,7 @@ test("native Grthub VCS creates commits, snapshots, branches and rejects stale p
     const commits = await vcs.listCommits(19, "main", 10);
     assert.deepEqual(commits.map(c => c.message), ["Add source", "Initial commit"]);
     await vcs.pushSnapshot(19, "feature/demo", [{ path: "feature.txt", content: "branch content" }], null, "Start feature", "tester");
-    assert.deepEqual((await vcs.listBranches(19)).map(b => b.name), ["feature/demo", "main"]);
+    assert.deepEqual((await vcs.listBranches(19)).map(b => b.name), ["feature/demo", "feature/first", "main"]);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
