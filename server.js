@@ -7,7 +7,7 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const path = require("path");
-const { createBareRepository, listBranches, listCommits, handleGitHttp } = require("./git-store");
+const { createRepository: createVcsRepository, getSnapshot, pushSnapshot, listBranches, listCommits } = require("./vcs-store");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined });
@@ -16,7 +16,7 @@ const PORT = Number(process.env.PORT || 3000);
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "12mb" }));
 app.use(express.urlencoded({ extended: false }));
 app.use(session({
   store: new PgSession({ pool, createTableIfMissing: true }),
@@ -100,13 +100,13 @@ app.post("/api/repositories", auth, async (req, res) => {
   try {
     const { rows } = await pool.query("INSERT INTO repositories(owner_id,name,description,visibility) VALUES($1,$2,$3,$4) RETURNING *", [req.session.userId,name,description,visibility]);
     try {
-      await createBareRepository(rows[0].id, name, description);
+      await createVcsRepository(rows[0].id, name, description);
       await pool.query("INSERT INTO repo_files(repository_id,file_path,content) VALUES($1,'README.md',$2)", [rows[0].id, `# ${name}\n\n${description}\n`]);
     } catch (storageError) {
       await pool.query("DELETE FROM repositories WHERE id=$1", [rows[0].id]);
       throw storageError;
     }
-    res.status(201).json({ repository: rows[0], clone_url: "/git/" + req.session.username + "/" + name + ".git" });
+    res.status(201).json({ repository: rows[0], clone_url: "/api/vcs/" + req.session.username + "/" + name + "/snapshot?branch=main" });
   } catch(e) {
     if (e.code === "23505") return res.status(409).json({ error: "You already have a repository with that name." });
     throw e;
@@ -138,52 +138,46 @@ app.put("/api/repositories/:id/files", auth, async (req,res) => {
   res.json({ ok: true, path: filePath });
 });
 
-async function authenticateGitRequest(req) {
-  const header = String(req.headers.authorization || "");
-  if (!header.startsWith("Basic ")) return null;
-  let decoded;
-  try { decoded = Buffer.from(header.slice(6), "base64").toString("utf8"); } catch { return null; }
-  const separator = decoded.indexOf(":");
-  if (separator < 1) return null;
-  const username = decoded.slice(0, separator);
-  const password = decoded.slice(separator + 1);
-  const { rows } = await pool.query("SELECT id,username,password_hash FROM users WHERE LOWER(username)=LOWER($1) OR email=LOWER($1)", [username]);
-  if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) return null;
-  return rows[0];
+// Grthub Native VCS protocol: JSON snapshots and content-addressed commits.
+// This intentionally does not implement Git's wire protocol or invoke the Git executable.
+async function findAccessibleRepository(req) {
+  const { rows } = await pool.query(
+    "SELECT r.id,r.owner_id,r.name,r.visibility,u.username AS owner FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)",
+    [req.params.owner, req.params.name]
+  );
+  const repo = rows[0];
+  if (!repo || (repo.visibility === "private" && String(repo.owner_id) !== String(req.session.userId))) return null;
+  return repo;
 }
-
-// Native Git smart-HTTP. Anonymous public clone/fetch; owner-authenticated push and private access.
-app.all("/git/:owner/:name.git/*", async (req, res, next) => {
+app.get("/api/vcs/:owner/:name/snapshot", async (req,res,next) => {
   try {
-    const { rows } = await pool.query(
-      "SELECT r.id,r.owner_id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)",
-      [req.params.owner, req.params.name]
-    );
-    const repo = rows[0];
-    if (!repo) return res.status(404).send("Repository not found");
-    const suffix = String(req.params[0] || "");
-    const service = String(req.query.service || "");
-    const discovery = req.method === "GET" && suffix === "info/refs" && ["git-upload-pack","git-receive-pack"].includes(service);
-    const upload = req.method === "POST" && suffix === "git-upload-pack" && req.headers["content-type"] === "application/x-git-upload-pack-request";
-    const receive = req.method === "POST" && suffix === "git-receive-pack" && req.headers["content-type"] === "application/x-git-receive-pack-request";
-    if (!discovery && !upload && !receive) return res.status(404).send("Git operation not available");
-    const needsAuth = repo.visibility === "private" || service === "git-receive-pack" || receive;
-    let gitUser = null;
-    if (needsAuth) {
-      if (!req.secure && !["localhost", "127.0.0.1", "::1"].includes(req.hostname)) return res.status(400).send("HTTPS is required for authenticated Git operations");
-      gitUser = await authenticateGitRequest(req);
-      if (!gitUser) {
-        res.set("WWW-Authenticate", 'Basic realm="Grthub Git"');
-        return res.status(401).send("Git authentication required");
-      }
-    }
-    if (gitUser && String(gitUser.id) !== String(repo.owner_id)) return res.status(403).send("Only the repository owner can push or access private Git data");
-    if (repo.visibility !== "public" && !gitUser) return res.status(404).send("Repository not found");
-    if ((service === "git-receive-pack" || receive) && (!gitUser || String(gitUser.id) !== String(repo.owner_id))) return res.status(403).send("Push permission denied");
-    handleGitHttp(req, res, repo.id, suffix, gitUser);
+    const repo = await findAccessibleRepository(req);
+    if (!repo) return res.status(404).json({ error: "Repository not found." });
+    const snapshot = await getSnapshot(repo.id, String(req.query.branch || "main"));
+    if (!snapshot) return res.status(404).json({ error: "Branch not found." });
+    res.json(snapshot);
   } catch (error) { next(error); }
 });
-
+app.post("/api/vcs/:owner/:name/push", auth, async (req,res,next) => {
+  try {
+    const repo = await findAccessibleRepository(req);
+    if (!repo) return res.status(404).json({ error: "Repository not found." });
+    if (String(repo.owner_id) !== String(req.session.userId)) return res.status(403).json({ error: "Only the repository owner can push." });
+    const result = await pushSnapshot(
+      repo.id,
+      String(req.body.branch || "main"),
+      req.body.files,
+      req.body.parent || null,
+      req.body.message,
+      req.session.username || "Grthub user"
+    );
+    res.status(201).json({ ok: true, ...result });
+  } catch (error) {
+    if (error.code === "CONFLICT") return res.status(409).json({ error: error.message, current: error.current });
+    if (/Invalid|must be an array|Duplicate|exceeds/.test(error.message)) return res.status(400).json({ error: error.message });
+    next(error);
+  }
+});
 app.get("/api/repositories/:owner/:name/branches", async (req, res, next) => {
   try {
     const { rows } = await pool.query("SELECT r.id,r.owner_id,r.visibility FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER($1) AND LOWER(r.name)=LOWER($2)", [req.params.owner,req.params.name]);
