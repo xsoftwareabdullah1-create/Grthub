@@ -47,7 +47,7 @@ function normalizeFiles(files) {
   const seen = new Set();
   return files.map((file) => {
     const filePath = String(file && file.path || "");
-    const content = String(file && file.content ?? "");
+    const content = String((file && file.content) ?? "");
     if (!filePath || filePath.length > 500 || filePath.startsWith("/") || filePath.includes("\\") ||
       filePath.split("/").some(part => !part || part === "." || part === "..") || Buffer.byteLength(content) > 1024 * 1024) {
       throw new Error("Invalid file path or file exceeds the 1 MB per-file limit");
