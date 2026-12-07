@@ -74,6 +74,7 @@ function handleGitHttp(req, res, repositoryId, suffix, authenticatedUser) {
   req.on("end", () => {
     if (tooLarge || res.writableEnded) return;
     const body = Buffer.concat(chunks);
+    if (process.env.GRTHUB_DEBUG_GIT) console.log("Git CGI request", req.method, suffix, "bytes", body.length, "type", req.headers["content-type"]);
     const gitPath = "/" + repositoryId + ".git/" + suffix;
     const query = req.url.includes("?") ? req.url.slice(req.url.indexOf("?") + 1) : "";
     const env = {
@@ -124,6 +125,7 @@ function handleGitHttp(req, res, repositoryId, suffix, authenticatedUser) {
     });
     child.on("error", () => { if (!res.headersSent) res.status(500).end("Git backend unavailable"); });
     child.on("close", code => {
+      if (process.env.GRTHUB_DEBUG_GIT) console.log("Git CGI closed", suffix, code, stderr);
       if (!headersSent && !res.headersSent) res.status(code === 0 ? 200 : 502).end(code === 0 ? "" : "Git backend failed");
       else if (!res.writableEnded) res.end();
       if (code !== 0) console.error("git-http-backend failed:", stderr);
