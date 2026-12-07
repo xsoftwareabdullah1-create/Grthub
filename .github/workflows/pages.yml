@@ -20,7 +20,7 @@ jobs:
         env:
           API_URL: ${{ vars.GRTHUB_API_URL }}
         run: |
-          node -e 'const fs=require("node:fs"); const api=(process.env.API_URL||"").replace(/\\/$/,""); fs.writeFileSync("public/config.js", "window.GRTHUB_API_BASE = "+JSON.stringify(api)+";\\n");'
+          node -e 'const fs=require("node:fs"); const api=(process.env.API_URL||"").replace(/\\/+$/,""); fs.writeFileSync("public/config.js", "window.GRTHUB_API_BASE = "+JSON.stringify(api)+";\\n");'
           touch public/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:
