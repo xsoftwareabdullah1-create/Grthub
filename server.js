@@ -7,7 +7,7 @@ const { Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 const { rateLimit } = require("express-rate-limit");
 const path = require("path");
-const { createRepository: createVcsRepository, getSnapshot, pushSnapshot, listBranches, listCommits } = require("./vcs-store");
+const { createRepository: createVcsRepository, getSnapshot, pushSnapshot, listBranches, listCommits, createBranch } = require("./vcs-store");
 
 const app = express();
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: false } : undefined });
@@ -201,6 +201,28 @@ app.get("/api/repositories/:owner/:name/branches", async (req, res, next) => {
     if (!repo || (repo.visibility === "private" && String(repo.owner_id) !== String(req.session.userId))) return res.status(404).json({ error: "Repository not found." });
     res.json({ branches: await listBranches(repo.id) });
   } catch (error) { next(error); }
+});
+app.get("/api/vcs/:owner/:name/branches", async (req, res, next) => {
+  try {
+    const repo = await findAccessibleRepository(req);
+    if (!repo) return res.status(404).json({ error: "Repository not found." });
+    res.json({ branches: await listBranches(repo.id) });
+  } catch (error) { next(error); }
+});
+app.post("/api/vcs/:owner/:name/branches", auth, async (req, res, next) => {
+  try {
+    const repo = await findAccessibleRepository(req);
+    if (!repo) return res.status(404).json({ error: "Repository not found." });
+    if (String(repo.owner_id) !== String(req.session.userId)) return res.status(403).json({ error: "Only the repository owner can create branches." });
+    const name = String(req.body.name || "");
+    const from = String(req.body.from || "main");
+    const branch = await createBranch(repo.id, name, from);
+    res.status(201).json({ ok: true, branch });
+  } catch (error) {
+    if (error.code === "BRANCH_EXISTS") return res.status(409).json({ error: error.message });
+    if (/Invalid|not found/i.test(error.message)) return res.status(400).json({ error: error.message });
+    next(error);
+  }
 });
 app.get("/api/repositories/:owner/:name/commits", async (req, res, next) => {
   try {
