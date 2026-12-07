@@ -89,7 +89,7 @@ async function saveState(file, state) {
 }
 function safeTarget(root, relative) {
   if (typeof relative !== 'string' || !relative || relative.startsWith('/') || relative.includes('\\') ||
-      relative.split('/').some(part => !part || part === '.' || part === '..')) {
+      relative.split('/').some(part => !part || part === '.' || part === '..') || ['.grthub', '.git'].includes(relative.split('/')[0])) {
     throw new Error('Server returned an unsafe file path.');
   }
   const target = path.resolve(root, relative);
@@ -140,6 +140,7 @@ Commands:
   grthub push [-m message]            Push local files as a new commit
   grthub branch list                  List branches
   grthub branch create <name>         Create a branch from the current branch
+  grthub branch checkout <name>       Switch the working copy to a branch
   grthub status                       Show clone and commit information
   grthub logout                       Remove the saved session
 
@@ -229,7 +230,18 @@ async function main() {
       console.log('Created branch ' + result.branch.name + ' at ' + result.branch.commit.slice(0, 12));
       return;
     }
-    throw new Error('Usage: grthub branch list | grthub branch create <name>');
+    if (action === 'checkout' && branchName) {
+      const snapshot = await request(config, '/api/vcs/' + owner + '/' + name + '/snapshot?branch=' + encodeURIComponent(branchName));
+      await writeSnapshot(process.cwd(), snapshot, state.files || []);
+      state.branch = branchName;
+      state.head = snapshot.head;
+      state.files = snapshot.files.map(item => item.path);
+      const loaded = await loadState();
+      await saveState(loaded.file, state);
+      console.log('Switched to ' + branchName + ' at ' + snapshot.head.slice(0, 12));
+      return;
+    }
+    throw new Error('Usage: grthub branch list | grthub branch create <name> | grthub branch checkout <name>');
   }
   if (command === 'status') {
     const { state } = await loadState();
