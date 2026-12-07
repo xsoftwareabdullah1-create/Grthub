@@ -27,7 +27,8 @@ test("native Grthub VCS creates commits, snapshots, branches and rejects stale p
     );
     const commits = await vcs.listCommits(19, "main", 10);
     assert.deepEqual(commits.map(c => c.message), ["Add source", "Initial commit"]);
-    assert.deepEqual((await vcs.listBranches(19)).map(b => b.name), ["main"]);
+    await vcs.pushSnapshot(19, "feature/demo", [{ path: "feature.txt", content: "branch content" }], null, "Start feature", "tester");
+    assert.deepEqual((await vcs.listBranches(19)).map(b => b.name), ["feature/demo", "main"]);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
