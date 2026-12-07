@@ -16,6 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Configure API endpoint
         env:
           API_URL: ${{ vars.GRTHUB_API_URL }}
