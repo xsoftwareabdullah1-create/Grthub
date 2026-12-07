@@ -92,7 +92,18 @@ Open http://localhost:3000.
 
 ## Deployment
 
-Deploy the Node.js application to a Node-compatible host and attach a PostgreSQL database. The host must provide persistent writable storage; set \`GRTHUB_DATA_DIR\` to that directory. Set \`NODE_ENV=production\`, \`DATABASE_URL\`, and \`SESSION_SECRET\` in the host's secret environment settings. Enable HTTPS.
+### GitHub Pages frontend
+
+The static frontend is configured to deploy from `.github/workflows/pages.yml`. In the repository, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**. Then rerun the Pages workflow or push to `main`.
+
+Set the repository Actions variable `GRTHUB_API_URL` to the HTTPS base URL of the separately hosted backend (no trailing slash). Until it is set, the Pages site displays a setup notice and account/repository actions remain unavailable.
+
+### Backend
+
+Deploy the Node.js application to a Node-compatible host and attach PostgreSQL. The host must provide persistent writable storage; set `GRTHUB_DATA_DIR` to that directory. Set `NODE_ENV=production`, `DATABASE_URL`, `SESSION_SECRET`, and `FRONTEND_ORIGIN=https://xsoftwareabdullah1-create.github.io` in the host's environment settings. Enable HTTPS. Cross-origin sessions require secure cookies and the exact Pages origin.
+
+GitHub Pages does not host Node.js, PostgreSQL, or the VCS object store. A Pages deployment alone is only the static frontend; the backend must be deployed separately and configured before the app is fully functional.
+
 
 ## Security notes
 
