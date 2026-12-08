@@ -88,3 +88,56 @@ main{max-width:1280px;margin:auto;padding:0 32px}.hero{margin:34px 0 24px;paddin
 .repo-readme-body h1,.repo-readme-body h2,.repo-readme-body h3{border-bottom:1px solid var(--line);padding-bottom:8px;margin:18px 0 12px}
 .repo-readme-body h1{font-size:26px}.repo-readme-body h2{font-size:21px}.repo-readme-body h3{font-size:17px}
 @media(max-width:600px){.repo-file-table-head,.repo-file-row{grid-template-columns:minmax(0,1fr) 0 minmax(55px,.35fr);padding:9px 10px}.repo-file-table-head span:nth-child(2),.repo-file-last{display:none}.repo-readme-body{padding:16px}.repo-readme-body h1{font-size:22px}}
+
+/* Compact GitHub-inspired repository and editor layout */
+.workspace-section{min-width:0;max-width:100%;overflow-x:clip}
+.repo-content,.repo-page-head,.ws-tabs{min-width:0;max-width:100%}
+.ws-tabs{overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.ws-tab{flex:0 0 auto}
+.ws-toolbar{min-height:42px}
+.ws-editor{min-width:0}
+.ws-editor-head{gap:10px;flex-wrap:wrap;background:var(--surface2)}
+.editor-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.editor-meta{display:flex;gap:18px;padding:7px 12px;font-size:11px}
+.code-editor-shell{width:100%;min-width:0}
+.code-editor-shell textarea{min-width:0}
+.ws-editor .code-editor-shell textarea{font-variant-ligatures:none}
+.ws-commit{align-items:center;flex-wrap:wrap}
+.ws-commit input{min-width:160px}
+.ws-commit .btn{flex:0 0 auto}
+.repo-file-table{width:100%;min-width:0}
+.repo-file-row{min-width:0}
+.repo-file-path{overflow-wrap:anywhere}
+.file-inspect-content{max-width:100%}
+@media(max-width:700px){
+  html,body{max-width:100%;overflow-x:hidden}
+  .topbar{height:auto;min-height:54px;flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .main-nav{order:5;width:100%;max-width:100%;overflow-x:auto;white-space:nowrap;gap:16px;padding:5px 0;scrollbar-width:none}
+  .top-search{flex:1 1 150px;min-width:0}
+  .top-search input{width:100%;min-width:0}
+  .top-actions{margin-left:auto;gap:5px}
+  .workspace-section{padding:10px 0 36px}
+  .repo-page-head{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:12px 0}
+  .repo-breadcrumb{min-width:0;flex-wrap:wrap;overflow-wrap:anywhere}
+  .repo-description{margin:0}
+  .repo-actions{display:flex;gap:7px;flex-wrap:wrap}
+  .ws-tabs{margin-inline:-2px}
+  .repo-content{padding-top:12px}
+  .ws-toolbar{gap:7px;margin-bottom:10px}
+  .ws-toolbar label{width:100%;justify-content:flex-start}
+  .ws-code-layout{display:block}
+  .ws-file-list{min-height:0;margin-bottom:10px}
+  .ws-editor{width:100%;min-width:0}
+  .ws-editor-head{padding:9px 10px}
+  .editor-actions{width:100%}
+  .editor-actions .btn{flex:1 1 auto}
+  .code-editor-shell{grid-template-columns:40px minmax(0,1fr);min-height:54vh}
+  .code-gutter{font-size:12px;padding:12px 8px 14px 0}
+  .ws-editor .code-editor-shell textarea{height:54vh;min-height:54vh;padding:12px;font-size:12px;line-height:1.6}
+  .ws-commit{padding:9px}
+  .ws-commit input{width:100%;flex:1 1 100%}
+  .ws-commit .btn{width:100%}
+  .repo-file-table-head,.repo-file-row{grid-template-columns:minmax(0,1fr) 0 minmax(54px,.35fr);gap:6px;padding:9px 10px}
+  .repo-file-table-head span:nth-child(2),.repo-file-last{display:none}
+  footer{flex-wrap:wrap}
+}
