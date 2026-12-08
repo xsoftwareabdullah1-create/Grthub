@@ -1,4 +1,4 @@
-const FRONTEND_ORIGIN = "https://xsoftwareabdullah1-create.github.io";
+const FRONTEND_ORIGINS = new Set(["https://xsoftwareabdullah1-create.github.io","https://grthub-api.xsoftwarew1zox.workers.dev"]);
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 const enc = new TextEncoder();
 const json = (data, status=200, headers={}) => new Response(JSON.stringify(data), {status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store",...headers}});
@@ -16,8 +16,8 @@ function cookie(token,maxAge=SESSION_SECONDS) { return cookieName+"="+token+"; P
 function cors(request,headers={}) {
   const origin=request.headers.get("Origin");
   const h=new Headers(headers);
-  if(origin===FRONTEND_ORIGIN){h.set("Access-Control-Allow-Origin",origin);h.set("Access-Control-Allow-Credentials","true");h.set("Vary","Origin");}
-  h.set("Access-Control-Allow-Methods","GET,POST,PUT,OPTIONS");
+  if(FRONTEND_ORIGINS.has(origin)){h.set("Access-Control-Allow-Origin",origin);h.set("Access-Control-Allow-Credentials","true");h.set("Vary","Origin");}
+  h.set("Access-Control-Allow-Methods","GET,POST,PUT,PATCH,DELETE,OPTIONS");
   h.set("Access-Control-Allow-Headers","Content-Type");
   return h;
 }
