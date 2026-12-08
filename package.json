@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check vcs-store.js && node --check bin/grthub.js && node --check public/app.js && node --test test/*.test.js"
+    "check": "node --check server.js && node --check vcs-store.js && node --check bin/grthub.js && node --check public/app.js && node --check public/workspace.js && node --check cloudflare/worker.js && node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"
