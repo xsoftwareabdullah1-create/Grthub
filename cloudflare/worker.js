@@ -80,9 +80,14 @@ async function createCommit(env,repoId,files,parent,message,author) {
   return commit;
 }
 async function accessibleRepo(env,owner,name,user) {
-  const r=await env.DB.prepare("SELECT r.id,r.owner_id,r.name,r.description,r.visibility,r.default_branch,r.created_at,u.username AS owner FROM repositories r JOIN users u ON u.id=r.owner_id WHERE LOWER(u.username)=LOWER(?) AND LOWER(r.name)=LOWER(?)").bind(owner,name).first();
-  if(!r||(r.visibility==="private"&&Number(r.owner_id)!==Number(user?.id))) return null;
-  return r;
+  const r=await env.DB.prepare("SELECT r.id,r.owner_id,r.name,r.description,r.visibility,r.default_branch,r.created_at,u.username AS owner,c.permission AS collaborator_permission FROM repositories r JOIN users u ON u.id=r.owner_id LEFT JOIN collaborators c ON c.repository_id=r.id AND c.user_id=? WHERE LOWER(u.username)=LOWER(?) AND LOWER(r.name)=LOWER(?) AND (r.visibility='public' OR r.owner_id=? OR c.user_id IS NOT NULL)").bind(user?.id||0,owner,name,user?.id||0).first();
+  return r||null;
+}
+async function canWriteRepo(env,repo,user) {
+  if(!user)return false;
+  if(Number(repo.owner_id)===Number(user.id))return true;
+  const c=await env.DB.prepare("SELECT permission FROM collaborators WHERE repository_id=? AND user_id=?").bind(repo.id,user.id).first();
+  return !!c&&["write","admin"].includes(c.permission);
 }
 async function snapshot(env,repoId,branch) {
   if(!safeBranch(branch)) throw Error("Invalid branch name");
@@ -195,7 +200,7 @@ async function handle(request,env) {
     const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);
     if(m[3]==="snapshot"&&method==="GET") {const s=await snapshot(env,repo.id,url.searchParams.get("branch")||"main");return s?json(s):fail("Branch not found.",404);}
     if(m[3]==="push"&&method==="POST") {
-      if(!user)return fail("Sign in required",401);if(Number(repo.owner_id)!==Number(user.id))return fail("Only the repository owner can push.",403);
+      if(!user)return fail("Sign in required",401);if(!(await canWriteRepo(env,repo,user)))return fail("Write permission required.",403);
       const b=await body(request),branch=String(b.branch||"main"),parent=b.parent||null;if(!safeBranch(branch))return fail("Invalid branch name.");
       const ref=await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,branch).first();
       if(!ref)return fail("Branch not found.",404);
@@ -212,7 +217,7 @@ async function handle(request,env) {
     }
     if(m[3]==="branches"&&method==="GET")return json({branches:await listBranches(env,repo.id)});
     if(m[3]==="branches"&&method==="POST") {
-      if(!user)return fail("Sign in required",401);if(Number(repo.owner_id)!==Number(user.id))return fail("Only the repository owner can create branches.",403);
+      if(!user)return fail("Sign in required",401);if(!(await canWriteRepo(env,repo,user)))return fail("Write permission required.",403);
       const b=await body(request),name=String(b.name||""),from=String(b.from||"main");
       if(!safeBranch(name))return fail("Invalid branch name");
       const src=await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,from).first();if(!src)return fail("Source branch not found");
