@@ -69,3 +69,22 @@ main{max-width:1280px;margin:auto;padding:0 32px}.hero{margin:34px 0 24px;paddin
 .file-inspect-content{margin:0;min-height:350px;max-height:70vh;overflow:auto;padding:18px 20px;background:#fff;color:#24292f;white-space:pre;tab-size:4;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media(prefers-color-scheme:dark){.file-inspect-content{background:#0d1117;color:#e6edf3}}
 @media(max-width:600px){.ws-code-layout{grid-template-columns:minmax(105px,30%) minmax(0,1fr)}.file-inspect-head{align-items:flex-start;flex-direction:column}.file-inspect-content{min-height:280px;padding:14px 12px;font-size:12px}}
+
+/* GitHub-like repository root: file table and README preview */
+.repo-file-table{border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface);margin-bottom:18px}
+.repo-file-table-head,.repo-file-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(80px,.55fr);align-items:center;gap:12px;padding:10px 14px}
+.repo-file-table-head{background:var(--surface2);border-bottom:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted)}
+.repo-file-row{width:100%;border:0;border-bottom:1px solid var(--line);background:var(--surface);text-align:left;color:var(--text);font:13px inherit;cursor:pointer;min-height:39px}
+.repo-file-row:last-child{border-bottom:0}
+.repo-file-row:hover{background:var(--surface2)}
+.repo-file-icon{color:var(--muted)}
+.repo-file-path{color:var(--blue);font-weight:500;overflow-wrap:anywhere}
+.repo-file-last{color:var(--muted);font-size:12px}
+.repo-empty-files{padding:24px;text-align:center;color:var(--muted)}
+.repo-readme{border:1px solid var(--line);border-radius:7px;overflow:hidden;background:var(--surface)}
+.repo-readme header{display:flex;justify-content:space-between;gap:10px;padding:12px 15px;background:var(--surface2);border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.repo-readme header span:first-child{font-weight:600;color:var(--text)}
+.repo-readme-body{padding:22px;line-height:1.65;overflow-wrap:anywhere}
+.repo-readme-body h1,.repo-readme-body h2,.repo-readme-body h3{border-bottom:1px solid var(--line);padding-bottom:8px;margin:18px 0 12px}
+.repo-readme-body h1{font-size:26px}.repo-readme-body h2{font-size:21px}.repo-readme-body h3{font-size:17px}
+@media(max-width:600px){.repo-file-table-head,.repo-file-row{grid-template-columns:minmax(0,1fr) 0 minmax(55px,.35fr);padding:9px 10px}.repo-file-table-head span:nth-child(2),.repo-file-last{display:none}.repo-readme-body{padding:16px}.repo-readme-body h1{font-size:22px}}
