@@ -40,3 +40,16 @@ main{max-width:1280px;margin:auto;padding:0 32px}.hero{margin:34px 0 24px;paddin
 .tab-icon-svg{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
 .tab-icon-svg{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:7px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* GitHub-inspired repository code editor */
+.ws-editor{border-radius:8px;overflow:hidden;background:var(--surface);box-shadow:0 1px 2px rgba(31,35,40,.05)}
+.ws-editor-head{background:var(--surface2);min-height:48px}
+.ws-editor-head>b{font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--text)}
+.editor-meta{background:#1f2329;color:#aab2bd;border-color:#30363d;min-height:30px;align-items:center}
+.code-editor-shell{display:grid;grid-template-columns:52px minmax(0,1fr);background:#0d1117;min-height:440px;overflow:hidden}
+.code-gutter{margin:0;padding:14px 12px 18px 0;white-space:pre;text-align:right;overflow:hidden;user-select:none;color:#6e7681;background:#0d1117;border-right:1px solid #30363d;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+.ws-editor .code-editor-shell textarea{display:block;width:100%;height:440px;min-height:440px;resize:vertical;overflow:auto;white-space:pre;tab-size:4;outline:none;border:0;border-radius:0;background:#0d1117;color:#e6edf3;caret-color:#58a6ff;padding:14px 16px 18px;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:0}
+.ws-editor .code-editor-shell textarea:focus{box-shadow:inset 2px 0 #1f6feb}
+.ws-editor:fullscreen .code-editor-shell,.ws-editor:fullscreen .code-editor-shell textarea{height:calc(100vh - 145px);min-height:calc(100vh - 145px)}
+.ws-commit{background:var(--surface2)}
+@media(max-width:600px){.code-editor-shell{grid-template-columns:42px minmax(0,1fr);min-height:360px}.code-gutter{font-size:12px;padding-right:9px}.ws-editor .code-editor-shell textarea{height:360px;min-height:360px;padding-left:12px;font-size:12px}.editor-meta{gap:10px}}
