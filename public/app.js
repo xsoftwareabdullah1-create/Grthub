@@ -15,6 +15,12 @@ $("#signInBtn").onclick=()=>openAuth("login");$("#signUpBtn").onclick=()=>openAu
 $("#heroCreate").onclick=$("#ctaCreate").onclick=()=>{if(!currentUser)return openAuth("register");show(repoModal)};
 $("#authForm").onsubmit=async e=>{e.preventDefault();$("#formError").textContent="";const body=authMode==="register"?{username:$("#username").value,email:$("#email").value,password:$("#password").value}:{login:$("#login").value,password:$("#password").value};try{const data=await api("/api/"+(authMode==="register"?"register":"login"),{method:"POST",body:JSON.stringify(body)});currentUser=data.user;updateUser();hide(modal);e.target.reset();loadRepos();}catch(err){$("#formError").textContent=err.message;}};
 $("#repoForm").onsubmit=async e=>{e.preventDefault();$("#repoError").textContent="";try{await api("/api/repositories",{method:"POST",body:JSON.stringify({name:$("#repoName").value,description:$("#repoDescription").value,visibility:$("#repoVisibility").value})});hide(repoModal);e.target.reset();loadRepos();}catch(err){$("#repoError").textContent=err.message;}};
-$("#themeToggle").onclick=()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;localStorage.setItem("grthub-theme",next);};document.documentElement.dataset.theme=localStorage.getItem("grthub-theme")||"light";
+$("#themeToggle").onclick=()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;localStorage.setItem("grthub-theme",next);};
+const globalSearch=$("#globalSearch"),repoSearch=$("#repoSearch");
+if(globalSearch&&repoSearch){globalSearch.addEventListener("input",()=>{repoSearch.value=globalSearch.value;repoSearch.dispatchEvent(new Event("input"));});globalSearch.addEventListener("keydown",e=>{if(e.key==="Enter"){$("#explore").scrollIntoView({behavior:"smooth"});repoSearch.focus();}});}
+const mobileMenu=$("#mobileMenu"),mainNav=document.querySelector(".main-nav");
+if(mobileMenu&&mainNav)mobileMenu.onclick=()=>mainNav.classList.toggle("mobile-open");
+document.addEventListener("keydown",e=>{if(e.key==="/"&&!/input|textarea/i.test(document.activeElement.tagName)){e.preventDefault();globalSearch?.focus();}});
+document.documentElement.dataset.theme=localStorage.getItem("grthub-theme")||"light";
 refreshUser().then(loadRepos);
 if(!API_BASE){$("#repoList").innerHTML='<div class="empty-state">Frontend is ready. Configure the Grthub API URL in the GitHub repository variable GRTHUB_API_URL to enable accounts and repositories.</div>';}
