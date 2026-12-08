@@ -45,7 +45,7 @@ jobs:
         run: |
           set -e
           curl --fail --silent --show-error --retry 3 --retry-delay 5 \
-            https://grthub.pages.dev/ -o /tmp/grthub.html
+            https://xsoftwareabdullah1-create.github.io/Grthub/ -o /tmp/grthub.html
           grep -qi "Grthub" /tmp/grthub.html
 
       - name: Report failure
@@ -58,11 +58,11 @@ jobs:
               owner: context.repo.owner, repo: context.repo.repo,
               state: 'open', per_page: 100
             });
-            if (!issues.some(issue => issue.title === title && issue.labels.some(label => label.name === 'automated-check'))) {
+            if (!issues.some(issue => issue.title === title)) {
               await github.rest.issues.create({
                 owner: context.repo.owner, repo: context.repo.repo,
                 title,
                 body: 'A scheduled Grthub validation failed. Review the failed run logs, fix the underlying issue, and rerun checks. This workflow reports failures; it does not apply unreviewed code changes.',
-                labels: ['automated-check']
+                labels: []
               });
             }
