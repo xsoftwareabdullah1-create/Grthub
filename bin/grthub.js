@@ -162,7 +162,7 @@ async function main() {
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || 'Login failed.');
     const cookies = response.headers.getSetCookie ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
-    const session = cookies.map(value => value.split(';')[0]).find(value => value.startsWith('connect.sid='));
+    const session = cookies.map(value => value.split(';')[0]).find(value => value.startsWith('grthub_session='));
     if (!session) throw new Error('Server did not return a session cookie.');
     await saveConfig({ api: api.replace(/\/$/, ''), cookie: session, username: body.user.username });
     console.log('Signed in as ' + body.user.username + '. Session saved with owner-only file permissions.');
