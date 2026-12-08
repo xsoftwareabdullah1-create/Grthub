@@ -22,16 +22,16 @@ function cors(request,headers={}) {
   return h;
 }
 async function body(request) { try { return await request.json(); } catch { return {}; } }
-async function passwordHash(password,saltHex) {
+async function passwordHash(password,saltHex,iterations=100000) {
   const salt=saltHex ? Uint8Array.from(saltHex.match(/.{2}/g).map(x=>parseInt(x,16))) : crypto.getRandomValues(new Uint8Array(16));
   const key=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveBits"]);
-  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:210000,hash:"SHA-256"},key,256);
-  return "pbkdf2$210000$"+hex(salt)+"$"+hex(bits);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations,hash:"SHA-256"},key,256);
+  return "pbkdf2$"+iterations+"$"+hex(salt)+"$"+hex(bits);
 }
 async function verifyPassword(password,stored) {
-  const p=String(stored||"").split("$");
-  if(p.length!==4||p[0]!=="pbkdf2"||p[1]!=="210000") return false;
-  return (await passwordHash(password,p[2]))===stored;
+  const p=String(stored||"").split("$"), iterations=Number(p[1]);
+  if(p.length!==4||p[0]!=="pbkdf2"||![100000,210000].includes(iterations)) return false;
+  return (await passwordHash(password,p[2],iterations))===stored;
 }
 async function sessionUser(request,env) {
   const token=cookieValue(request); if(!token) return null;
@@ -138,7 +138,7 @@ async function handle(request,env) {
     } catch(e){
       if(String(e).includes("UNIQUE")) return fail("Username or email is already registered.",409);
       console.error("Grthub registration failed at "+stage,e);
-      return fail("Registration failed at "+stage+". Please retry and share this exact message.",500);
+      return fail("Registration failed at "+stage+" ("+(e?.name||"Error")+"): "+String(e?.message||e).slice(0,180),500);
     }
   }
   if(path==="/api/login"&&method==="POST") {
