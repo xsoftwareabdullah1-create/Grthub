@@ -204,7 +204,10 @@ async function handle(request,env) {
         const commit=await createCommit(env,repo.id,b.files,parent,b.message,user.username);
         const update=await env.DB.prepare("UPDATE vcs_branches SET head=? WHERE repository_id=? AND name=? AND head IS ?").bind(commit,repo.id,branch,parent).run();
         if(!update.meta.changes)return json({error:"Branch changed during push; pull and retry",current:(await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,branch).first())?.head},409);
-        return json({ok:true,branch,head:commit,parent},201);
+        const snap=await snapshot(env,repo.id,branch);
+        await env.DB.prepare("DELETE FROM repo_files WHERE repository_id=?").bind(repo.id).run();
+        for(const file of snap.files) await env.DB.prepare("INSERT INTO repo_files(repository_id,file_path,content) VALUES(?,?,?)").bind(repo.id,file.path,file.content).run();
+        return json({ok:true,branch,head:commit,parent,files:snap.files.length},201);
       } catch(e){if(/Invalid|must be an array|Duplicate|exceeds/.test(e.message))return fail(e.message);throw e;}
     }
     if(m[3]==="branches"&&method==="GET")return json({branches:await listBranches(env,repo.id)});
@@ -220,6 +223,97 @@ async function handle(request,env) {
   if(m&&method==="GET"){const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);return json({branches:await listBranches(env,repo.id)});}
   m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)\/commits$/);
   if(m&&method==="GET"){const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);return json({commits:await listCommits(env,repo.id,url.searchParams.get("branch")||"main",url.searchParams.get("limit"))});}
+  // Collaboration APIs: issues, pull requests, releases and collaborators.
+  m=path.match(/^\\/api\\/repositories\\/([^/]+)\\/([^/]+)\\/(issues|pulls|releases|collaborators)$/);
+  if(m){
+    const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);
+    if(!repo)return fail("Repository not found.",404);
+    const kind=m[3];
+    const owner=Number(repo.owner_id)===Number(user?.id);
+    if(kind==="issues"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT i.number,i.title,i.body,i.state,i.created_at,i.updated_at,u.username AS author FROM issues i JOIN users u ON u.id=i.author_id WHERE i.repository_id=? ORDER BY i.number DESC LIMIT 100").bind(repo.id).all();
+      return json({issues:rows.results||[]});
+    }
+    if(kind==="issues"&&method==="POST"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),title=String(b.title||"").trim(),bodyText=String(b.body||"").slice(0,20000);
+      if(!title||title.length>200)return fail("Issue title is required (max 200 characters).");
+      const row=await env.DB.prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM issues WHERE repository_id=?").bind(repo.id).first();
+      await env.DB.prepare("INSERT INTO issues(repository_id,number,title,body,author_id) VALUES(?,?,?,?,?)").bind(repo.id,row.n,title,bodyText,user.id).run();
+      return json({ok:true,number:row.n},201);
+    }
+    if(kind==="issues"&&method==="PATCH"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),n=Number(b.number),state=b.state==="closed"?"closed":"open";
+      const issue=await env.DB.prepare("SELECT author_id FROM issues WHERE repository_id=? AND number=?").bind(repo.id,n).first();
+      if(!issue)return fail("Issue not found",404);
+      if(!owner&&Number(issue.author_id)!==Number(user.id))return fail("Not allowed",403);
+      await env.DB.prepare("UPDATE issues SET state=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE repository_id=? AND number=?").bind(state,repo.id,n).run();
+      return json({ok:true});
+    }
+    if(kind==="pulls"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT p.number,p.title,p.body,p.head_branch,p.base_branch,p.state,p.created_at,p.merged_at,u.username AS author FROM pull_requests p JOIN users u ON u.id=p.author_id WHERE p.repository_id=? ORDER BY p.number DESC LIMIT 100").bind(repo.id).all();
+      return json({pulls:rows.results||[]});
+    }
+    if(kind==="pulls"&&method==="POST"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),title=String(b.title||"").trim(),head=String(b.head_branch||""),base=String(b.base_branch||"main"),bodyText=String(b.body||"").slice(0,20000);
+      if(!title||title.length>200||!safeBranch(head)||!safeBranch(base)||head===base)return fail("Valid title and different head/base branches are required.");
+      const [h,bt]=await Promise.all([env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,head).first(),env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,base).first()]);
+      if(!h||!bt)return fail("Both branches must exist.",404);
+      const row=await env.DB.prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM pull_requests WHERE repository_id=?").bind(repo.id).first();
+      await env.DB.prepare("INSERT INTO pull_requests(repository_id,number,title,body,head_branch,base_branch,author_id) VALUES(?,?,?,?,?,?,?)").bind(repo.id,row.n,title,bodyText,head,base,user.id).run();
+      return json({ok:true,number:row.n},201);
+    }
+    if(kind==="pulls"&&method==="PATCH"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),n=Number(b.number),pr=await env.DB.prepare("SELECT * FROM pull_requests WHERE repository_id=? AND number=?").bind(repo.id,n).first();
+      if(!pr)return fail("Pull request not found",404);
+      if(!owner)return fail("Only the repository owner can merge pull requests.",403);
+      if(b.action==="close"){await env.DB.prepare("UPDATE pull_requests SET state='closed' WHERE repository_id=? AND number=? AND state='open'").bind(repo.id,n).run();return json({ok:true,state:"closed"});}
+      if(b.action!=="merge")return fail("Action must be merge or close.");
+      if(pr.state!=="open")return fail("Pull request is not open.",409);
+      const src=await snapshot(env,repo.id,pr.head_branch),dst=await snapshot(env,repo.id,pr.base_branch);
+      if(!src||!dst)return fail("Branch snapshot missing.",404);
+      const commit=await createCommit(env,repo.id,src.files,dst.head,"Merge pull request #"+n+": "+pr.title,user.username);
+      const up=await env.DB.prepare("UPDATE vcs_branches SET head=? WHERE repository_id=? AND name=? AND head=?").bind(commit,repo.id,pr.base_branch,dst.head).run();
+      if(!up.meta.changes)return fail("Base branch changed. Refresh and retry.",409);
+      await env.DB.prepare("UPDATE pull_requests SET state='merged',merged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE repository_id=? AND number=?").bind(repo.id,n).run();
+      const merged=await snapshot(env,repo.id,pr.base_branch);
+      await env.DB.prepare("DELETE FROM repo_files WHERE repository_id=?").bind(repo.id).run();
+      for(const file of merged.files)await env.DB.prepare("INSERT INTO repo_files(repository_id,file_path,content) VALUES(?,?,?)").bind(repo.id,file.path,file.content).run();
+      return json({ok:true,state:"merged",commit});
+    }
+    if(kind==="releases"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT tag,title,notes,target_branch,created_at FROM releases WHERE repository_id=? ORDER BY id DESC LIMIT 100").bind(repo.id).all();
+      return json({releases:rows.results||[]});
+    }
+    if(kind==="releases"&&method==="POST"){
+      if(!owner)return fail("Repository owner sign-in required",403);
+      const b=await body(request),tag=String(b.tag||"").trim(),title=String(b.title||tag).trim(),notes=String(b.notes||"").slice(0,20000),branch=String(b.target_branch||"main");
+      if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(tag)||!title||!safeBranch(branch))return fail("Valid tag, title and target branch are required.");
+      const exists=await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,branch).first();if(!exists)return fail("Target branch not found.",404);
+      try{await env.DB.prepare("INSERT INTO releases(repository_id,tag,title,notes,target_branch) VALUES(?,?,?,?,?)").bind(repo.id,tag,title,notes,branch).run();return json({ok:true,tag},201);}catch{return fail("Release tag already exists.",409);}
+    }
+    if(kind==="collaborators"&&method==="GET"){
+      const rows=await env.DB.prepare("SELECT u.username,c.permission,c.created_at FROM collaborators c JOIN users u ON u.id=c.user_id WHERE c.repository_id=? ORDER BY u.username").bind(repo.id).all();
+      return json({collaborators:rows.results||[]});
+    }
+    if(kind==="collaborators"&&method==="POST"){
+      if(!owner)return fail("Repository owner sign-in required",403);
+      const b=await body(request),username=String(b.username||"").trim(),permission=["read","write","admin"].includes(b.permission)?b.permission:"read";
+      const target=await env.DB.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE").bind(username).first();if(!target)return fail("User not found.",404);
+      if(Number(target.id)===Number(user.id))return fail("Owner is already a collaborator.");
+      await env.DB.prepare("INSERT INTO collaborators(repository_id,user_id,permission) VALUES(?,?,?) ON CONFLICT(repository_id,user_id) DO UPDATE SET permission=excluded.permission").bind(repo.id,target.id,permission).run();
+      return json({ok:true},201);
+    }
+    if(kind==="collaborators"&&method==="DELETE"){
+      if(!owner)return fail("Repository owner sign-in required",403);
+      const username=url.searchParams.get("username")||"",target=await env.DB.prepare("SELECT id FROM users WHERE username=? COLLATE NOCASE").bind(username).first();
+      if(target)await env.DB.prepare("DELETE FROM collaborators WHERE repository_id=? AND user_id=?").bind(repo.id,target.id).run();
+      return json({ok:true});
+    }
+  }
   return fail("Not found",404);
 }
 export default { async fetch(request,env) { try { const response=await handle(request,env);const headers=cors(request,response.headers);return new Response(response.body,{status:response.status,statusText:response.statusText,headers}); } catch(error) { console.error("Grthub Worker error",error);return json({error:"Internal server error"},500,{...Object.fromEntries(cors(request))}); } } };
