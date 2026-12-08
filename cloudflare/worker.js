@@ -124,12 +124,22 @@ async function handle(request,env) {
     if(!usernameOk(username)) return fail("Username must be 1–39 letters, numbers or hyphens.");
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
     if(password.length<10||password.length>200) return fail("Password must be at least 10 characters.");
+    let stage="password-hash";
     try {
       const hash=await passwordHash(password);
+      stage="database-insert";
       const r=await env.DB.prepare("INSERT INTO users(username,email,password_hash,display_name) VALUES(?,?,?,?)").bind(username,email,hash,username).run();
+      stage="database-read";
       const u=await env.DB.prepare("SELECT id,username,email,display_name,bio,created_at FROM users WHERE id=?").bind(r.meta.last_row_id).first();
-      const token=await makeSession(u.id,env);return json({user:u},201,{"Set-Cookie":cookie(token)});
-    } catch(e){if(String(e).includes("UNIQUE")) return fail("Username or email is already registered.",409);throw e;}
+      if(!u) throw new Error("User row was not returned after insert");
+      stage="session-create";
+      const token=await makeSession(u.id,env);
+      return json({user:u},201,{"Set-Cookie":cookie(token)});
+    } catch(e){
+      if(String(e).includes("UNIQUE")) return fail("Username or email is already registered.",409);
+      console.error("Grthub registration failed at "+stage,e);
+      return fail("Registration failed at "+stage+". Please retry and share this exact message.",500);
+    }
   }
   if(path==="/api/login"&&method==="POST") {
     const b=await body(request),login=String(b.login||"").trim();
