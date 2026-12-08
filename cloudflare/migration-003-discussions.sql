@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS issue_comments (id INTEGER PRIMARY KEY AUTOINCREMENT,repository_id INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,issue_number INTEGER NOT NULL,author_id INTEGER NOT NULL REFERENCES users(id),body TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE TABLE IF NOT EXISTS pull_reviews (id INTEGER PRIMARY KEY AUTOINCREMENT,repository_id INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,pr_number INTEGER NOT NULL,author_id INTEGER NOT NULL REFERENCES users(id),state TEXT NOT NULL CHECK(state IN ('comment','approve','request_changes')),body TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE INDEX IF NOT EXISTS issue_comments_idx ON issue_comments(repository_id,issue_number,id);
+CREATE INDEX IF NOT EXISTS pull_reviews_idx ON pull_reviews(repository_id,pr_number,id);
