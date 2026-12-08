@@ -35,10 +35,10 @@ else panel='<div class="ws-editor"><div class="file-inspect-head"><div><b>'+esc(
 const toolbar=isEditing?'':'<div class="ws-toolbar"><label>Branch <select id="branchSelect">'+(window.__branches||[]).map(b=>'<option '+(b.name===branch?'selected':'')+'>'+esc(b.name)+'</option>').join("")+'</select></label><button class="btn btn-outline" id="newFile">＋ New file</button><button class="btn btn-outline" id="uploadFile">Upload files</button><input type="file" id="filePicker" class="hidden" multiple></div>';
 shell(toolbar+panel);
 root.querySelectorAll("[data-file]").forEach(b=>b.onclick=()=>{activeFile=b.dataset.file;window.__grthubEditFile=null;renderCode()});
-root.querySelector("#branchSelect").onchange=e=>{branch=e.target.value;activeFile=null;window.__grthubEditFile=null;renderCode()};
-root.querySelector("#newFile").onclick=()=>{const p=prompt("New file path (e.g. src/main.js)");if(!p)return;if(snapshot.files.some(f=>f.path===p)){alert("File already exists");return;}snapshot.files.push({path:p,content:""});activeFile=p;window.__grthubEditFile=p;renderCode()};
-root.querySelector("#uploadFile").onclick=()=>root.querySelector("#filePicker").click();
-root.querySelector("#filePicker").onchange=async e=>{for(const file of Array.from(e.target.files||[])){if(file.size>500000){alert(file.name+": maximum 500 KB");continue;}const content=await file.text();const p=prompt("Save file as",file.name);if(!p)continue;snapshot.files=snapshot.files.filter(x=>x.path!==p);snapshot.files.push({path:p,content});activeFile=p;}window.__grthubEditFile=null;renderCode()};
+const branchSelect=root.querySelector("#branchSelect");if(branchSelect)branchSelect.onchange=e=>{branch=e.target.value;activeFile=null;window.__grthubEditFile=null;renderCode()};
+const newFileButton=root.querySelector("#newFile");if(newFileButton)newFileButton.onclick=()=>{const p=prompt("New file path (e.g. src/main.js)");if(!p)return;if(snapshot.files.some(f=>f.path===p)){alert("File already exists");return;}snapshot.files.push({path:p,content:""});activeFile=p;window.__grthubEditFile=p;renderCode()};
+const uploadButton=root.querySelector("#uploadFile"),filePicker=root.querySelector("#filePicker");if(uploadButton)uploadButton.onclick=()=>filePicker.click();
+if(filePicker)filePicker.onchange=async e=>{for(const file of Array.from(e.target.files||[])){if(file.size>500000){alert(file.name+": maximum 500 KB");continue;}const content=await file.text();const p=prompt("Save file as",file.name);if(!p)continue;snapshot.files=snapshot.files.filter(x=>x.path!==p);snapshot.files.push({path:p,content});activeFile=p;}window.__grthubEditFile=null;renderCode()};
 if(!selected)return;
 if(!isEditing){
 root.querySelector("#backToFiles").onclick=()=>{activeFile=null;renderCode()};
