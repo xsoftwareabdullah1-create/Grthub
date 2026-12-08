@@ -228,6 +228,28 @@ async function handle(request,env) {
   if(m&&method==="GET"){const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);return json({branches:await listBranches(env,repo.id)});}
   m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)\/commits$/);
   if(m&&method==="GET"){const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);return json({commits:await listCommits(env,repo.id,url.searchParams.get("branch")||"main",url.searchParams.get("limit"))});}
+  if(path==="/api/search"&&method==="GET"){
+    const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+    if(q.length<2)return fail("Search query must contain at least 2 characters.");
+    const rows=await env.DB.prepare("SELECT r.name,r.description,r.visibility,u.username AS owner FROM repositories r JOIN users u ON u.id=r.owner_id WHERE (r.visibility='public' OR r.owner_id=?) AND (r.name LIKE ? OR r.description LIKE ?) ORDER BY r.created_at DESC LIMIT 30").bind(user?.id||0,"%"+q+"%","%"+q+"%").all();
+    return json({repositories:rows.results||[]});
+  }
+  m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)$/);
+  if(m&&method==="PATCH"){
+    if(!user)return fail("Sign in required",401);
+    const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);
+    if(!repo||Number(repo.owner_id)!==Number(user.id))return fail("Repository owner permission required.",403);
+    const b=await body(request),description=String(b.description??repo.description).slice(0,350),visibility=b.visibility==="private"?"private":b.visibility==="public"?"public":repo.visibility;
+    await env.DB.prepare("UPDATE repositories SET description=?,visibility=? WHERE id=?").bind(description,visibility,repo.id).run();
+    return json({ok:true});
+  }
+  if(m&&method==="DELETE"){
+    if(!user)return fail("Sign in required",401);
+    const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);
+    if(!repo||Number(repo.owner_id)!==Number(user.id))return fail("Repository owner permission required.",403);
+    await env.DB.prepare("DELETE FROM repositories WHERE id=?").bind(repo.id).run();
+    return json({ok:true});
+  }
   // Collaboration APIs: issues, pull requests, releases and collaborators.
   m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)\/(issues|pulls|releases|collaborators)$/);
   if(m){
@@ -255,6 +277,31 @@ async function handle(request,env) {
       if(!owner&&Number(issue.author_id)!==Number(user.id))return fail("Not allowed",403);
       await env.DB.prepare("UPDATE issues SET state=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE repository_id=? AND number=?").bind(state,repo.id,n).run();
       return json({ok:true});
+    }
+    if(kind==="issues"&&method==="GET"&&url.searchParams.has("number")){
+      const n=Number(url.searchParams.get("number"));
+      const rows=await env.DB.prepare("SELECT c.id,c.body,c.created_at,u.username AS author FROM issue_comments c JOIN users u ON u.id=c.author_id WHERE c.repository_id=? AND c.issue_number=? ORDER BY c.id").bind(repo.id,n).all();
+      return json({comments:rows.results||[]});
+    }
+    if(kind==="issues"&&method==="PUT"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),n=Number(b.number),bodyText=String(b.body||"").trim().slice(0,10000);
+      if(!bodyText)return fail("Comment cannot be empty.");
+      const issue=await env.DB.prepare("SELECT id FROM issues WHERE repository_id=? AND number=?").bind(repo.id,n).first();if(!issue)return fail("Issue not found.",404);
+      await env.DB.prepare("INSERT INTO issue_comments(repository_id,issue_number,author_id,body) VALUES(?,?,?,?)").bind(repo.id,n,user.id,bodyText).run();
+      return json({ok:true},201);
+    }
+    if(kind==="pulls"&&method==="PUT"){
+      if(!user)return fail("Sign in required",401);
+      const b=await body(request),n=Number(b.number),state=["approve","request_changes","comment"].includes(b.state)?b.state:"comment",bodyText=String(b.body||"").slice(0,10000);
+      const pr=await env.DB.prepare("SELECT id FROM pull_requests WHERE repository_id=? AND number=?").bind(repo.id,n).first();if(!pr)return fail("Pull request not found.",404);
+      await env.DB.prepare("INSERT INTO pull_reviews(repository_id,pr_number,author_id,state,body) VALUES(?,?,?,?,?)").bind(repo.id,n,user.id,state,bodyText).run();
+      return json({ok:true},201);
+    }
+    if(kind==="pulls"&&method==="GET"&&url.searchParams.has("number")){
+      const n=Number(url.searchParams.get("number"));
+      const rows=await env.DB.prepare("SELECT r.id,r.state,r.body,r.created_at,u.username AS author FROM pull_reviews r JOIN users u ON u.id=r.author_id WHERE r.repository_id=? AND r.pr_number=? ORDER BY r.id").bind(repo.id,n).all();
+      return json({reviews:rows.results||[]});
     }
     if(kind==="pulls"&&method==="GET"){
       const rows=await env.DB.prepare("SELECT p.number,p.title,p.body,p.head_branch,p.base_branch,p.state,p.created_at,p.merged_at,u.username AS author FROM pull_requests p JOIN users u ON u.id=p.author_id WHERE p.repository_id=? ORDER BY p.number DESC LIMIT 100").bind(repo.id).all();
