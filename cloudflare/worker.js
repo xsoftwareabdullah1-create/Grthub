@@ -229,7 +229,7 @@ async function handle(request,env) {
   m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)\/commits$/);
   if(m&&method==="GET"){const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);if(!repo)return fail("Repository not found.",404);return json({commits:await listCommits(env,repo.id,url.searchParams.get("branch")||"main",url.searchParams.get("limit"))});}
   // Collaboration APIs: issues, pull requests, releases and collaborators.
-  m=path.match(/^\\/api\\/repositories\\/([^/]+)\\/([^/]+)\\/(issues|pulls|releases|collaborators)$/);
+  m=path.match(/^\/api\/repositories\/([^/]+)\/([^/]+)\/(issues|pulls|releases|collaborators)$/);
   if(m){
     const repo=await accessibleRepo(env,decodeURIComponent(m[1]),decodeURIComponent(m[2]),user);
     if(!repo)return fail("Repository not found.",404);
