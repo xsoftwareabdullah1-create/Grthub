@@ -207,15 +207,23 @@ async function handle(request,env) {
       const ref=await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,branch).first();
       if(!ref)return fail("Branch not found.",404);
       if((ref.head||null)!==parent)return json({error:"Branch has changed; pull the latest snapshot before pushing",current:ref.head},409);
+      let pushStage="validating snapshot";
       try {
+        pushStage="writing version-control objects";
         const commit=await createCommit(env,repo.id,b.files,parent,b.message,user.username);
+        pushStage="updating branch reference";
         const update=await env.DB.prepare("UPDATE vcs_branches SET head=? WHERE repository_id=? AND name=? AND head IS ?").bind(commit,repo.id,branch,parent).run();
         if(!update.meta.changes)return json({error:"Branch changed during push; pull and retry",current:(await env.DB.prepare("SELECT head FROM vcs_branches WHERE repository_id=? AND name=?").bind(repo.id,branch).first())?.head},409);
+        pushStage="refreshing repository file index";
         const snap=await snapshot(env,repo.id,branch);
         await env.DB.prepare("DELETE FROM repo_files WHERE repository_id=?").bind(repo.id).run();
         for(const file of snap.files) await env.DB.prepare("INSERT INTO repo_files(repository_id,file_path,content) VALUES(?,?,?)").bind(repo.id,file.path,file.content).run();
         return json({ok:true,branch,head:commit,parent,files:snap.files.length},201);
-      } catch(e){if(/Invalid|must be an array|Duplicate|exceeds/.test(e.message))return fail(e.message);throw e;}
+      } catch(e){
+        console.error("Grthub push failed at "+pushStage,{repository:repo.id,branch,error:String(e?.message||e),name:e?.name});
+        if(/Invalid|must be an array|Duplicate|exceeds/.test(String(e?.message||e)))return fail(e.message);
+        return fail("Commit failed while "+pushStage+". The error has been logged for diagnosis.",500);
+      }
     }
     if(m[3]==="branches"&&method==="GET")return json({branches:await listBranches(env,repo.id)});
     if(m[3]==="branches"&&method==="POST") {
